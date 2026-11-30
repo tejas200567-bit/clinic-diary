@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clinic Diary</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<meta name="theme-color" content="#0b2236">
+<style>
+:root{--bg:#f3f6f9;--card:#fff;--tx:#14263a;--mu:#5f7083;--ac:#0b2236;--ac2:#14b8a6;--bd:#e1e8ef;--warn:#fff4d6;--info:#e3f2fb;--sh:0 4px 16px rgba(11,34,54,.07)}
+@media(prefers-color-scheme:dark){:root{--bg:#07131f;--card:#0f2335;--tx:#eaf1f7;--mu:#93a6b8;--ac:#14b8a6;--ac2:#14b8a6;--bd:#1d3850;--warn:#5b4410;--info:#123a52;--sh:none}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+.hero{background:linear-gradient(160deg,#0b2236 0%,#123a57 100%);color:#fff;padding:26px 16px 70px}
+.hero>div{max-width:1100px;margin:0 auto}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7fe0d4;margin-bottom:6px}
+h1{font-size:28px;line-height:1.15;margin:0 0 6px;font-weight:700}
+.hero p{margin:0;color:#c3d3e0;font-size:14px;max-width:560px}
+main{max-width:1100px;margin:-48px auto 0;padding:0 16px 40px}
+h3{margin:20px 0 10px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:var(--sh)}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.row>label{flex:1 1 240px;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--mu)}
+.row>label input{margin-top:6px;text-transform:none;letter-spacing:0;font-weight:400}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ac2);outline-offset:1px}
+button{width:auto;cursor:pointer;font-weight:600;border-radius:999px;padding:9px 18px}
+button.p{background:#0b2236;color:#fff;border-color:#0b2236}
+@media(prefers-color-scheme:dark){button.p{background:var(--ac2);border-color:var(--ac2);color:#04121c}}
+.tabs{display:flex;gap:6px;margin:6px 0 14px;overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:5px;width:fit-content;max-width:100%;box-shadow:var(--sh)}
+.tabs button{border:0;background:transparent;white-space:nowrap}
+.tabs button.on{background:#0b2236;color:#fff}
+@media(prefers-color-scheme:dark){.tabs button.on{background:var(--ac2);color:#04121c}}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.m{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.m b{display:block;font-size:20px;color:var(--ac)}.m span{font-size:12px;color:var(--mu)}
+.note{padding:10px 12px;border-radius:12px;margin:8px 0;font-size:13px}
+.warn{background:var(--warn)}.info{background:var(--info)}
+.mu{color:var(--mu);font-size:13px}
+.wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--bd);padding:8px 10px;text-align:left;vertical-align:top;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.w{white-space:normal;min-width:160px}
+th{position:sticky;top:0;background:#0b2236;color:#fff;font-weight:600;font-size:12px;letter-spacing:.04em}
+pre{white-space:pre-wrap;font:inherit}
+.hide{display:none}
+.foot{text-align:center;color:var(--mu);font-size:12px;margin-top:24px}
+</style>
+</head>
+<body>
+<header class="hero"><div><div class="eyebrow">Dental clinic · Private records</div><h1>🦷 Clinic Diary</h1><p>Patient history, payments, balances and phone numbers from your diary files, in one place.</p></div></header>
+<main>
+
+<div class="card">
+  <div class="mu" style="margin-bottom:8px">🔒 Files are read inside your browser only. Nothing is uploaded anywhere.</div>
+  <div class="row">
+    <label>Patient log (required)<input type="file" id="fData" accept=".xlsx,.xls"></label>
+    <label>Paid register (optional)<input type="file" id="fPaid" accept=".xlsx,.xls"></label>
+    <label>Contacts directory (optional)<input type="file" id="fCont" accept=".xlsx,.xls"></label>
+    <label>Gemini API key (optional, for Ask AI)<input type="password" id="apiKey" placeholder="kept in this tab only"></label>
+  </div>
+  <div id="status" class="mu" style="margin-top:8px">Choose the patient log to begin.</div>
+</div>
+
+<div id="app" class="hide">
+  <div id="sum" class="card"></div>
+  <div class="tabs">
+    <button data-t="patient" class="on">Patient</button>
+    <button data-t="overview">Clinic overview</button>
+    <button data-t="contacts">Contacts</button>
+  </div>
+  <div id="t-patient">
+    <input id="q" placeholder="👤 Patient name (partial is fine), e.g. Shyama">
+    <div id="hits"></div>
+    <div id="pv"></div>
+  </div>
+  <div id="t-overview" class="hide"></div>
+  <div id="t-contacts" class="hide">
+    <input id="cq" placeholder="Search contacts by name or number">
+    <div id="cres" class="mu" style="margin-top:8px"></div>
+  </div>
+</div>
+<div class="foot">Files stay in your browser. Nothing is uploaded.</div>
+</main>
+
+<script>
+"use strict";
+const MODEL = "gemini-2.5-flash";
+const DEFAULT_Q = "Give me the complete chronological history of this patient: every date, treatment, laboratory entry, amount paid, balance and important notes.";
+const SRC_ORDER = {Patient_Visits:0, Lab_Diary:1};
+const $ = id => document.getElementById(id);
+const S = {db:null, index:null, master:null, match:null, reg:null, view:[]};
+
+/* ---------- helpers ---------- */
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const normalize = v => (v == null ? "" : String(v).toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim());
+const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(/,/g,"")); return Number.isFinite(n) ? n : null; };
+const rupees = v => v == null ? "Not recorded" : "₹" + Math.round(v).toLocaleString("en-IN");
+const toDate = v => { if (v instanceof Date) return isNaN(v) ? null : v; if (!v) return null; const d = new Date(v); return isNaN(d) ? null : d; };
+const iso = d => d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}` : "";
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmtDate = d => d ? `${String(d.getDate()).padStart(2,"0")} ${MON[d.getMonth()]} ${d.getFullYear()}` : "Not recorded";
+const str = v => v == null ? "" : String(v).trim();
+function fmtPhone(v){
+  let s = str(v); if (!s || s.toLowerCase()==="nan") return "";
+  if (/^\d+\.0+$/.test(s)) s = s.split(".")[0];
+  const d = s.replace(/\D/g,"");
+  if (d.length===12 && d.startsWith("91")) return "+91 "+d.slice(2);
+  if (d.length===10) return "+91 "+d;
+  return s;
+}
+function sim(a,b){ // similarity ratio via Levenshtein
+  if (!a.length && !b.length) return 1;
+  const m=a.length,n=b.length; let prev=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}
+  return 1 - prev[n]/Math.max(m,n);
+}
+function groupBy(arr, f){ const m=new Map(); for(const x of arr){const k=f(x); if(!m.has(k))m.set(k,[]); m.get(k).push(x);} return m; }
+function mostCommon(arr){ const c=new Map(); arr.forEach(x=>c.set(x,(c.get(x)||0)+1)); return [...c.entries()].sort((a,b)=>b[1]-a[1])[0][0]; }
+const sum = (a,f) => a.reduce((s,x)=>s+(f(x)||0),0);
+
+/* ---------- loading ---------- */
+async function readBook(file, opts){ return XLSX.read(await file.arrayBuffer(), Object.assign({type:"array", cellDates:true}, opts||{})); }
+const sheetRows = (wb, name, raw=true) => wb.SheetNames.includes(name) ? XLSX.utils.sheet_to_json(wb.Sheets[name], {defval:"", raw}) : null;
+
+function trimKeys(r){ const o={}; for(const k in r) o[String(k).trim()] = r[k]; return o; }
+
+function loadLogs(wb){
+  let rows=[];
+  for(const sheet of ["Patient_Visits","Lab_Diary"]){
+    const part = sheetRows(wb, sheet);
+    if (part) part.forEach(r => { r = trimKeys(r); r.Source = sheet; rows.push(r); });
+  }
+  if (!rows.length) throw new Error("Neither Patient_Visits nor Lab_Diary sheet was found.");
+  if (!rows.some(r => "Patient_Name" in r)) throw new Error("Column 'Patient_Name' is missing.");
+  const db = [];
+  for (const r of rows){
+    const name = str(r.Patient_Name); if (!name) continue;
+    db.push({
+      Source:r.Source, Patient_Name:name, Name_Key:normalize(name),
+      Visit_Date:toDate(r.Visit_Date),
+      Amount_Paid:num(r.Amount_Paid), Balance_Due:num(r.Balance_Due), Total_Billed_Known:num(r.Total_Billed_Known),
+      Treatment:str(r.Treatment), Treatment_Category:str(r.Treatment_Category), Payment_Status:str(r.Payment_Status),
+      Data_Flags:str(r.Data_Flags), Match_Type:str(r.Match_Type), Match_Other_Visit_Dates:str(r.Match_Other_Visit_Dates),
+      Record_ID:str(r.Record_ID), Counted_Paid:0, Payment_Note:""
+    });
+  }
+  db.sort((a,b)=>((a.Visit_Date?a.Visit_Date.getTime():-Infinity)-(b.Visit_Date?b.Visit_Date.getTime():-Infinity))
+    || ((SRC_ORDER[a.Source]??9)-(SRC_ORDER[b.Source]??9))
+    || (a.Record_ID<b.Record_ID?-1:a.Record_ID>b.Record_ID?1:0));
+  // count a payment written in both sheets only once
+  db.forEach(r => r.Counted_Paid = r.Amount_Paid || 0);
+  const key = r => `${r.Name_Key}|${iso(r.Visit_Date)}|${r.Amount_Paid}`;
+  const avail = new Map();
+  db.filter(r=>r.Source==="Patient_Visits" && r.Amount_Paid>0).forEach(r=>avail.set(key(r),(avail.get(key(r))||0)+1));
+  db.filter(r=>r.Source==="Lab_Diary" && r.Amount_Paid>0).forEach(r=>{
+    const k=key(r);
+    if ((avail.get(k)||0)>0){ avail.set(k,avail.get(k)-1); r.Counted_Paid=0; r.Payment_Note="Same payment also written in Patient_Visits - counted once"; }
+  });
+  return db;
+}
+function buildIndex(db){
+  return [...groupBy(db,r=>r.Name_Key)].map(([k,g])=>({
+    Name_Key:k, Display_Name:mostCommon(g.map(r=>r.Patient_Name)),
+    Visits:g.filter(r=>r.Source==="Patient_Visits").length,
+    Lab_Entries:g.filter(r=>r.Source==="Lab_Diary").length,
+    Total_Paid:sum(g,r=>r.Counted_Paid),
+    First:g.reduce((m,r)=>r.Visit_Date&&(!m||r.Visit_Date<m)?r.Visit_Date:m,null),
+    Last:g.reduce((m,r)=>r.Visit_Date&&(!m||r.Visit_Date>m)?r.Visit_Date:m,null)
+  }));
+}
+function loadContacts(wb){
+  const master = sheetRows(wb,"Patients_Master",false);
+  let match = sheetRows(wb,"Diary_Match",false);
+  if (master) master.forEach(r=>r.Name_Key=normalize(r.Patient_Name));
+  if (match){ const seen=new Set(); match=match.filter(r=>{r.Name_Key=normalize(r.Diary_Patient_Name); if(seen.has(r.Name_Key))return false; seen.add(r.Name_Key); return true;}); }
+  return {master, match};
+}
+function loadRegister(wb){
+  const reg = sheetRows(wb,"Payment_Register"); if(!reg) return null;
+  return reg.filter(r=>/^P\d+/.test(String(r.Payment_ID))).map(r=>({Name_Key:normalize(r.Patient_Name), Amount_Paid:num(r.Amount_Paid)||0}));
+}
+
+/* ---------- search & logic ---------- */
+function scoreName(q,key){
+  if(!q||!key) return 0; if(key===q) return 100;
+  const words=key.split(" "), toks=q.split(" ");
+  if(key.startsWith(q)) return 92;
+  if(toks.every(t=>words.some(w=>w.startsWith(t)))) return 85;
+  if(key.includes(q)) return 75;
+  const best=Math.max(sim(q,key),...words.map(w=>sim(q,w)));
+  return best>=0.85 ? best*60 : 0;
+}
+function searchPatients(query){
+  const q=normalize(query); if(!q) return [];
+  return S.index.map(p=>({p,s:scoreName(q,p.Name_Key)})).filter(x=>x.s>0)
+    .sort((a,b)=>b.s-a.s||b.p.Visits-a.p.Visits).slice(0,25).map(x=>x.p);
+}
+function latestBalance(rows){
+  const priced=rows.filter(r=>r.Payment_Status!=="NO_PAYMENT_INFO" && r.Balance_Due!=null);
+  return priced.length ? priced[priced.length-1].Balance_Due : null;
+}
+const WARN={EXACT_MULTIPLE:"Several contacts share this name - confirm the right number.",PROBABLE:"Name-only partial match - confirm before using this number.",PROBABLE_SEVERAL:"Partial match to several contacts - confirm the right number.",AMBIGUOUS_TOO_MANY:"Too many contacts share this name - no number assigned.",NO_MATCH:"No matching contact saved.",NOT_IN_DIRECTORY:"Not found in the contacts directory."};
+function contactInfo(key){
+  if(!S.match) return null;
+  const r=S.match.find(x=>x.Name_Key===key);
+  if(!r) return {status:"NOT_IN_DIRECTORY",phones:[],matched:"",others:""};
+  return {status:str(r.Match_Status), phones:[fmtPhone(r.Phone_1),fmtPhone(r.Phone_2)].filter(Boolean), matched:str(r.Matched_Contact_Name), others:str(r.Other_Candidates)};
+}
+
+/* ---------- AI ---------- */
+function recordsForAI(rows){
+  return rows.map(r=>{
+    const rec={Record_ID:r.Record_ID,Date:iso(r.Visit_Date),Source:r.Source,Treatment:r.Treatment,Category:r.Treatment_Category,
+      Amount_Paid_As_Written:r.Amount_Paid,Paid_Counted:r.Counted_Paid,Balance_Due_At_Entry:r.Balance_Due,Total_Billed_Known:r.Total_Billed_Known,
+      Payment_Status:r.Payment_Status,Data_Flags:r.Data_Flags,Match_Type:r.Match_Type,Other_Visit_Dates:r.Match_Other_Visit_Dates,Payment_Note:r.Payment_Note};
+    for(const k in rec) if(rec[k]===""||rec[k]==null) delete rec[k];
+    return rec;
+  });
+}
+function buildPrompt(name,question,rows){
+  const summary={Total_Paid_Counted_Once:sum(rows,r=>r.Counted_Paid),Latest_Recorded_Balance:latestBalance(rows),
+    Visit_Entries:rows.filter(r=>r.Source==="Patient_Visits").length,Lab_Entries:rows.filter(r=>r.Source==="Lab_Diary").length};
+  return `You are an assistant for a dental clinic answering from the clinic's handwritten-diary records.
+
+PATIENT: ${name}
+QUESTION: ${question}
+
+PRECOMPUTED SUMMARY (trust these figures; do not recompute):
+${JSON.stringify(summary)}
+
+RECORDS (chronological):
+${JSON.stringify(recordsForAI(rows),null,1)}
+
+RULES
+1. Use ONLY the records above. Never invent treatments, dates, payments, diagnoses, lab work or balances.
+2. Missing information -> "Not recorded in the available records." Distinguish "not recorded" from zero.
+3. Source "Patient_Visits" = chair visits; "Lab_Diary" = lab/impression/cap work. Keep them distinct.
+4. Some payments are written in both sheets. Paid_Counted already counts each once; use Paid_Counted / the summary for totals, never add Amount_Paid_As_Written.
+5. Balance_Due_At_Entry is the balance at that entry, NOT additive. The current balance is Latest_Recorded_Balance.
+6. Keep database dates. List same-day entries separately. Order oldest to newest.
+7. Mention important Data_Flags / Match_Type notes (e.g. TREATMENT_NOT_RECORDED, PROBABLE_MATCH means the diary name is only a probable match to other visits).
+8. For a general history use: PATIENT / Treatment & Visit History / Laboratory History / Financial Summary / Important Notes. If the question is specific, answer just that.
+9. Be concise and easy for a dentist to read.`;
+}
+async function askAI(name,question,rows){
+  const key=$("apiKey").value.trim();
+  if(!key) throw new Error("Enter a Gemini API key at the top to use Ask AI. The records above work without it.");
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{
+    method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+    body:JSON.stringify({contents:[{parts:[{text:buildPrompt(name,question,rows)}]}]})});
+  const j=await res.json();
+  if(!res.ok) throw new Error(j.error?.message||("HTTP "+res.status));
+  return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("")||"(empty response)";
+}
+
+/* ---------- rendering ---------- */
+function table(headers, rows, wideCols=[]){
+  return `<div class="wrap"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${wideCols.includes(i)?"w":""}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+const metric=(l,v)=>`<div class="m"><span>${esc(l)}</span><b>${esc(v)}</b></div>`;
+function timelineRows(rows){
+  return rows.map(r=>[fmtDate(r.Visit_Date), r.Source==="Patient_Visits"?"Visit":"Lab", r.Treatment, r.Treatment_Category,
+    r.Counted_Paid||"", r.Balance_Due??"", r.Total_Billed_Known??"", r.Payment_Status, r.Data_Flags, r.Payment_Note, r.Record_ID]);
+}
+const TL_HEAD=["Date","Type","Treatment","Category","Paid (counted)","Balance at entry","Billed","Status","Flags","Note","Record"];
+
+function csvOf(headers,rows){
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  return "\ufeff"+[headers,...rows].map(r=>r.map(q).join(",")).join("\r\n");
+}
+function download(name,text){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+function renderSummary(){
+  const db=S.db; const dates=db.map(r=>r.Visit_Date).filter(Boolean).map(d=>d.getTime());
+  const total=sum(db,r=>r.Counted_Paid);
+  let reg="";
+  if(S.reg){ const rt=sum(S.reg,r=>r.Amount_Paid); reg=` · Paid register: ${rupees(rt)} ${Math.abs(rt-total)<0.5?"✅ matches":"⚠️ differs"}`; }
+  $("sum").innerHTML=`<div class="metrics">${metric("Entries",db.length)}${metric("Patient names",S.index.length)}${
+    metric("Period",dates.length?fmtDate(new Date(Math.min(...dates)))+" – "+fmtDate(new Date(Math.max(...dates))):"-")}${
+    metric("Total paid (counted once)",rupees(total))}</div><div class="mu">Contacts: ${S.master?"loaded":"not loaded"}${reg}</div>`;
+}
+
+function showHits(){
+  const query=$("q").value; $("pv").innerHTML="";
+  if(!query.trim()){ $("hits").innerHTML=`<div class="mu" style="margin-top:8px">Type a name to see visits, lab work, payments, balance and phone number.</div>`; return; }
+  const hits=searchPatients(query);
+  if(!hits.length){ $("hits").innerHTML=`<div class="note warn">No patient matching '${esc(query)}'. Check the spelling or try part of the name.</div>`; return; }
+  const opts=hits.map(p=>`<option value="${esc(p.Name_Key)}">${esc(`${p.Display_Name} - ${p.Visits} visit(s), ${p.Lab_Entries} lab, paid ${rupees(p.Total_Paid)}, last ${fmtDate(p.Last)}`)}</option>`).join("");
+  $("hits").innerHTML=(hits.length>1?`<div class="note info">${hits.length} similar names found. Records are NOT merged - pick the right person.</div>`:"")+
+    `<select id="sel" style="margin-top:8px">${opts}</select>`;
+  const go=()=>patientView($("sel").value); $("sel").onchange=go; go();
+}
+
+function patientView(key){
+  const rows=S.db.filter(r=>r.Name_Key===key); const name=S.index.find(p=>p.Name_Key===key).Display_Name;
+  const visits=rows.filter(r=>r.Source==="Patient_Visits").length, labs=rows.length-visits;
+  const total=sum(rows,r=>r.Counted_Paid), bal=latestBalance(rows);
+  const dates=rows.map(r=>r.Visit_Date).filter(Boolean);
+  const first=dates.length?new Date(Math.min(...dates)):null, last=dates.length?new Date(Math.max(...dates)):null;
+  const ci=contactInfo(key); let contact="";
+  if(!ci) contact=`<div class="mu">Contacts file not loaded.</div>`;
+  else{
+    if(ci.phones.length) contact+=`<div>📞 <b>${esc(ci.phones.join("  |  "))}</b></div>`+(ci.matched?`<div class="mu">Matched contact: ${esc(ci.matched)}</div>`:"");
+    if(WARN[ci.status]) contact+=`<div class="note ${ci.phones.length?"warn":"info"}">${esc(WARN[ci.status])}</div>`;
+    if(ci.others) contact+=`<div class="mu">Other candidates: ${esc(ci.others)}</div>`;
+  }
+  const dup=rows.filter(r=>r.Payment_Note).length;
+  let regWarn="";
+  if(S.reg){ const rt=sum(S.reg.filter(r=>r.Name_Key===key),r=>r.Amount_Paid); if(Math.abs(rt-total)>0.5) regWarn=`<div class="note warn">Paid register shows ${rupees(rt)} for this name, diary total is ${rupees(total)}. Please check.</div>`; }
+  const tl=timelineRows(rows);
+  $("pv").innerHTML=`<div class="card"><h3 style="margin-top:0">👤 ${esc(name)}</h3>${contact}
+    <div class="metrics">${metric("Chair visits",visits)}${metric("Lab entries",labs)}${metric("Total paid",rupees(total))}${
+    metric("First entry",fmtDate(first))}${metric("Latest entry",fmtDate(last))}${metric("Latest balance",bal!=null?rupees(bal):"Not recorded")}</div>
+    ${dup?`<div class="mu">ℹ️ ${dup} payment(s) were written in both Visits and Lab diary - counted once.</div>`:""}
+    <div class="mu">Balance = balance at the most recent entry with payment info (not a sum).</div>${regWarn}
+    <h3>📋 Timeline (oldest → newest)</h3>${table(TL_HEAD,tl,[2])}
+    <h3>🤖 Ask AI about this patient</h3>
+    <textarea id="aiq" rows="3">${esc(DEFAULT_Q)}</textarea>
+    <p><button class="p" id="aibtn">Ask AI</button> <button id="dl">⬇️ Download records CSV</button></p>
+    <div id="aiout"></div></div>`;
+  $("aibtn").onclick=async()=>{
+    const out=$("aiout"); out.innerHTML=`<div class="mu">Reading records...</div>`;
+    try{ out.innerHTML=`<div class="card"><pre>${esc(await askAI(name,$("aiq").value,rows))}</pre></div>`; }
+    catch(e){ out.innerHTML=`<div class="note warn">${esc(e.message)}</div>`; }
+  };
+  $("dl").onclick=()=>download(key.replace(/ /g,"_")+"_records.csv",csvOf(TL_HEAD,tl));
+}
+
+function renderOverview(){
+  const out=[];
+  for(const [key,g] of groupBy(S.db,r=>r.Name_Key)){
+    const bal=latestBalance(g);
+    if(bal>0){
+      const priced=g.filter(r=>r.Payment_Status!=="NO_PAYMENT_INFO"&&r.Balance_Due!=null).pop();
+      const ci=contactInfo(key);
+      out.push([g[g.length-1].Patient_Name,bal,priced.Total_Billed_Known??"",fmtDate(priced.Visit_Date),priced.Treatment,ci?ci.phones.join(", "):""]);
+    }
+  }
+  out.sort((a,b)=>b[1]-a[1]);
+  const cats=[...new Set(S.db.map(r=>r.Treatment_Category).filter(Boolean))].sort();
+  $("t-overview").innerHTML=`<h3>💰 Outstanding balances</h3><div class="mu">Latest recorded balance per patient name, only where it is above zero.</div>`+
+    (out.length?table(["Patient","Balance","Billed","Last priced entry","Treatment","Phone"],out,[4])+`<div class="metrics">${metric("Total outstanding (sum of latest balances)",rupees(sum(out,r=>r[1])))}</div>`:`<div class="note info">No outstanding balances recorded.</div>`)+
+    `<h3>🦷 Patients by treatment</h3><select id="cats" multiple size="6">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select><div class="mu">Hold Ctrl / Cmd to pick several.</div><div id="catres"></div>`;
+  $("cats").onchange=()=>{
+    const chosen=[...$("cats").selectedOptions].map(o=>o.value); if(!chosen.length){$("catres").innerHTML="";return;}
+    const sub=S.db.filter(r=>chosen.includes(r.Treatment_Category));
+    const rows=[...groupBy(sub,r=>r.Name_Key)].map(([k,g])=>{
+      const ci=contactInfo(k);
+      const ld=g.reduce((m,r)=>r.Visit_Date&&(!m||r.Visit_Date>m)?r.Visit_Date:m,null);
+      return {last:ld,row:[mostCommon(g.map(r=>r.Patient_Name)),g.length,fmtDate(ld),[...new Set(g.map(r=>r.Treatment).filter(Boolean))].sort().join("; "),ci?ci.phones.join(", "):""]};
+    }).sort((a,b)=>(b.last||0)-(a.last||0)).map(x=>x.row);
+    $("catres").innerHTML=`<div class="mu">${rows.length} patient(s)</div>`+table(["Patient","Entries","Last","Treatments","Phone"],rows,[3]);
+  };
+}
+
+function renderContacts(){
+  const m=S.master; if(!m){ $("cres").textContent="Contacts file not loaded."; return; }
+  const q=$("cq").value; if(!q.trim()){ $("cres").textContent=`${m.length} saved patient contacts.`; return; }
+  const digits=q.replace(/\D/g,""), nq=normalize(q);
+  const hits=m.filter(r=>(nq&&scoreName(nq,r.Name_Key)>0)||(digits.length>=4&&(str(r.Phone_1).includes(digits)||str(r.Phone_2).includes(digits))));
+  $("cres").innerHTML=`<div>${hits.length} contact(s)</div>`+table(["Name","Phone 1","Phone 2","Also saved as","Notes","In diary Jun-Nov"],
+    hits.map(r=>[r.Patient_Name,fmtPhone(r.Phone_1),fmtPhone(r.Phone_2),r.Also_Saved_As||"",r.Notes||"",r.In_Diary_Jun_Nov||""]),[3,4]);
+}
+
+/* ---------- wiring ---------- */
+async function reload(){
+  const fd=$("fData").files[0]; if(!fd){ return; }
+  try{
+    $("status").textContent="Reading files...";
+    S.db=loadLogs(await readBook(fd)); S.index=buildIndex(S.db);
+    const fp=$("fPaid").files[0], fc=$("fCont").files[0];
+    S.reg=fp?loadRegister(await readBook(fp)):null;
+    const c=fc?loadContacts(await readBook(fc,{raw:false,cellDates:false})):{master:null,match:null};
+    S.master=c.master; S.match=c.match;
+    $("status").textContent=`Loaded ${S.db.length} entries for ${S.index.length} patient names.`;
+    $("app").classList.remove("hide");
+    renderSummary(); showHits(); renderOverview(); renderContacts();
+  }catch(e){ $("status").innerHTML=`<span style="color:#b91c1c">Could not load: ${esc(e.message)}</span>`; }
+}
+["fData","fPaid","fCont"].forEach(id=>$(id).addEventListener("change",reload));
+$("q").addEventListener("input",showHits);
+$("cq").addEventListener("input",renderContacts);
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["patient","overview","contacts"].forEach(t=>$("t-"+t).classList.toggle("hide",t!==b.dataset.t));
+});
+</script>
+</body>
+</html>
